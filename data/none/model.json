@@ -2,25 +2,144 @@
   "ante": 1,
   "cost1": 0,
   "cost2": 0,
-  "note": "Baseline: no betting, nobody folds. Solved with 10 rounds of the pot-share solver (commit e483f7f).",
   "players": {
     "2": {
-      "foldPre": 0
+      "foldPre": 0,
+      "pDraw": [
+        0.08681,
+        0.29206,
+        0.34177,
+        0.27937
+      ],
+      "stay": 1,
+      "showdown": 1,
+      "drawShare": [
+        0.08681,
+        0.29206,
+        0.34177,
+        0.27937
+      ],
+      "declareShare": [
+        0.50228,
+        0.49772,
+        0,
+        0
+      ]
     },
     "3": {
-      "foldPre": 0
+      "foldPre": 0,
+      "pDraw": [
+        0.06525,
+        0.31871,
+        0.34518,
+        0.27086
+      ],
+      "stay": 1,
+      "showdown": 1,
+      "drawShare": [
+        0.06525,
+        0.31871,
+        0.34518,
+        0.27086
+      ],
+      "declareShare": [
+        0.49332,
+        0.50668,
+        0,
+        0
+      ]
     },
     "4": {
-      "foldPre": 0
+      "foldPre": 0,
+      "pDraw": [
+        0.06064,
+        0.31574,
+        0.33636,
+        0.28726
+      ],
+      "stay": 1,
+      "showdown": 1,
+      "drawShare": [
+        0.06064,
+        0.31574,
+        0.33636,
+        0.28726
+      ],
+      "declareShare": [
+        0.49567,
+        0.50433,
+        0,
+        0
+      ]
     },
     "5": {
-      "foldPre": 0
+      "foldPre": 0,
+      "pDraw": [
+        0.05783,
+        0.31189,
+        0.31708,
+        0.3132
+      ],
+      "stay": 1,
+      "showdown": 1,
+      "drawShare": [
+        0.05783,
+        0.31189,
+        0.31708,
+        0.3132
+      ],
+      "declareShare": [
+        0.49772,
+        0.50228,
+        0,
+        0
+      ]
     },
     "6": {
-      "foldPre": 0
+      "foldPre": 0,
+      "pDraw": [
+        0.05516,
+        0.29159,
+        0.32222,
+        0.33103
+      ],
+      "stay": 1,
+      "showdown": 1,
+      "drawShare": [
+        0.05516,
+        0.29159,
+        0.32222,
+        0.33103
+      ],
+      "declareShare": [
+        0.49889,
+        0.50111,
+        0,
+        0
+      ]
     },
     "7": {
-      "foldPre": 0
+      "foldPre": 0,
+      "pDraw": [
+        0.05355,
+        0.26455,
+        0.35197,
+        0.32994
+      ],
+      "stay": 1,
+      "showdown": 1,
+      "drawShare": [
+        0.05355,
+        0.26455,
+        0.35197,
+        0.32994
+      ],
+      "declareShare": [
+        0.49935,
+        0.50065,
+        0,
+        0
+      ]
     }
   }
 }

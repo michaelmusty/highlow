@@ -62,6 +62,7 @@ export function buildTables(cH, cL, players, { cost1, cost2, foldPre, ante = 1 }
 // or both ways, less the cost of showing down; or zero for folding.
 // Both ways must beat every contender on each side outright, and then takes the whole pot.
 export function handValue(packed, T) {
+  if (T.groups) return handValueField(packed, T);
   const h = packed & 0xffff, l = packed >>> 16;
   let best = T.vH[h] > T.vL[l] ? T.vH[h] : T.vL[l];
   const s = T.aH[h] + T.aL[l] - 1; // chance one opponent beats or ties us on neither side
@@ -185,4 +186,107 @@ export function tablesFromPopulation(float32, players, meta) {
     players,
     { cost1: meta.cost1, cost2: meta.cost2, ante: meta.ante, foldPre: meta.players[players].foldPre },
   );
+}
+
+// ---------------------------------------------------------------------------------------
+// Opponents you know something about.
+//
+// What you have seen each opponent do. 'unknown' is an opponent before any action;
+// 'in' has paid to draw but not drawn yet; the rest are self-explanatory.
+export const SEEN = ['unknown', 'fold', 'in', 'pat', 'draw1', 'draw2', 'draw3'];
+
+// Integral over x in [0,1] of the product of (a + t x)^n. With a = chance an opponent is
+// neither better nor tied and t = chance they tie, this is the expected share
+// 1/(1+ties) * [nobody better] for opponents who differ from one another.
+function shareVsMixedField(factors) {
+  let poly = [1];
+  for (const [a0, t, n] of factors) {
+    const a = a0 < 0 ? 0 : a0;
+    for (let r = 0; r < n; r++) {
+      const next = new Array(poly.length + 1).fill(0);
+      for (let j = 0; j < poly.length; j++) { next[j] += poly[j] * a; next[j + 1] += poly[j] * t; }
+      poly = next;
+    }
+  }
+  let sum = 0;
+  for (let j = 0; j < poly.length; j++) sum += poly[j] / (j + 1);
+  return sum;
+}
+
+// Like buildTables, but each opponent is described by what you have seen them do.
+// `byDraw` is data/<name>/bydraw.bin (for N = 2..7, for cards drawn d = 0..3: cH then cL),
+// `meta` is model.json, and `field` lists one SEEN value per opponent.
+// Opponents are assumed to play the solved strategy, which does not itself react to
+// anyone's draw; only the hero uses the information.
+export function buildFieldTables(byDraw, players, meta, field = []) {
+  const { cost1, cost2, ante = 1 } = meta;
+  const { foldPre, pDraw } = meta.players[players];
+  const off = (players - 2) * 8 * NUM_CLASSES;
+  const part = (d, side) => byDraw.subarray(off + (d * 2 + side) * NUM_CLASSES, off + (d * 2 + side + 1) * NUM_CLASSES);
+  const full = cost1 + cost2;
+
+  const counts = new Map();
+  for (let i = 0; i < players - 1; i++) {
+    const type = field[i] || 'unknown';
+    if (type !== 'fold') counts.set(type, (counts.get(type) || 0) + 1);
+  }
+  const groups = [...counts].map(([type, n]) => {
+    const drew = { pat: 0, draw1: 1, draw2: 2, draw3: 3 }[type];
+    const ds = drew === undefined ? [0, 1, 2, 3] : [drew];
+    // Condition on what we saw: divide by the chance of seeing it.
+    const seen = type === 'unknown' ? 1 : type === 'in' ? 1 - foldPre : pDraw[drew];
+    const scale = seen > 1e-9 ? 1 / seen : 0;
+    const side = (sd) => {
+      const c = new Float64Array(NUM_CLASSES), a = new Float64Array(NUM_CLASSES);
+      let tot = 0;
+      for (const d of ds) { const src = part(d, sd); for (let i = 0; i < NUM_CLASSES; i++) c[i] += src[i] * scale; }
+      for (let i = 0; i < NUM_CLASSES; i++) tot += c[i];
+      let below = 0;
+      for (let i = 0; i < NUM_CLASSES; i++) { a[i] = 1 - (tot - below); below += c[i]; }
+      return { c, a, tot };
+    };
+    const H = side(0), L = side(1);
+    const gPre = type === 'unknown' ? foldPre : 0;
+    const gPost = Math.max(0, 1 - gPre - H.tot - L.tot);
+    return { type, n, H, L, aH: H.a, aL: L.a, lost: full * gPre + cost2 * gPost };
+  });
+
+  const k = groups.reduce((s, g) => s + g.n, 0);
+  const bothA = players * ante + full + k * full; // the pot if everyone still in shows down
+  const oneWay = (me, other) => {
+    const v = new Float64Array(NUM_CLASSES);
+    // Expected (win indicator * pot); `shift` = 1 also requires nobody to contend the other side.
+    const dollars = (i, shift) => {
+      const factors = groups.map((g) => [g[me].a[i] - shift * g[other].tot, g[me].c[i], g.n]);
+      let total = bothA * shareVsMixedField(factors);
+      groups.forEach((g, j) => {
+        factors[j][2]--;
+        total -= g.n * g.lost * shareVsMixedField(factors);
+        factors[j][2]++;
+      });
+      return total;
+    };
+    for (let i = 0; i < NUM_CLASSES; i++) v[i] = 0.5 * dollars(i, 0) + 0.5 * dollars(i, 1);
+    return v;
+  };
+  return { k, cost1, cost2, vH: oneWay('H', 'L'), vL: oneWay('L', 'H'), groups, bothA };
+}
+
+function handValueField(packed, T) {
+  const h = packed & 0xffff, l = packed >>> 16;
+  let best = T.vH[h] > T.vL[l] ? T.vH[h] : T.vL[l];
+  // Both ways: every opponent must beat or tie us on neither side.
+  let prod = 1, ok = true;
+  for (const g of T.groups) {
+    const s = g.aH[h] + g.aL[l] - 1;
+    if (s <= 0) { ok = false; break; }
+    g.s = s;
+    for (let r = 0; r < g.n; r++) prod *= s;
+  }
+  if (ok) {
+    let b = T.bothA * prod;
+    for (const g of T.groups) b -= g.n * g.lost * (prod / g.s);
+    if (b > best) best = b;
+  }
+  return best > T.cost2 ? best - T.cost2 : 0;
 }

@@ -28,12 +28,17 @@ Betting in the real game (only partly modelled, see below):
 - `src/model.js` — value model: what a hand is worth in dollars against N-1 opponents.
 - `scripts/solve.js` — `npm run solve` finds how sensible opponents fold, draw and declare
   for 2–7 players (about 45 minutes per betting model) and writes
-  `data/<name>/population.bin` and `model.json` for the app.
+  `data/<name>/population.bin`, `bydraw.bin` (the same population split by how many
+  cards were drawn) and `model.json` for the app.
 - `scripts/hand.js` — `npm run hand -- "As 2d 3c 4h Ks" 4` ranks every draw option for one hand
   at a four-player table.
 - `scripts/enumerate.js` — `npm run enumerate` runs all 134,459 distinct starting hands
   against all 26 draw options (23.3 billion outcomes, about 12 seconds on 8 cores).
 - `index.html`, `web/app.js` — the web app. Run `npm run serve` and open http://localhost:8000.
+  The address bar holds the current hand and settings, so a link can be shared, e.g.
+  `?hand=As-2d-3c-4h-Ks&players=5&bets=full&opp=pat,draw1`.
+- `.github/workflows/site.yml` — runs the tests and publishes the app to GitHub Pages on
+  every push to `main`.
 - `npm test` — evaluator and enumeration checks.
 
 ## Value model
@@ -74,8 +79,15 @@ you look at your cards, with the $1 ante already paid. Folding is worth $0.
 7. **Opponents are independent.** Each opponent is treated as a separate random draw
    from that mix. Your cards are not removed from their possible hands, and their hands
    are not removed from each other's.
-8. **Nobody learns anything.** No one reacts to how many cards another player drew, to
-   position, or to who folded.
+8. **Opponents learn nothing.** They do not react to how many cards another player drew,
+   to position, or to who folded.
+
+   You can, though. The app lets you set what each opponent has been seen to do (folded,
+   still in, stood pat, drew 1, 2 or 3). Their likely hands are then narrowed to the
+   hands that play that way in the solved strategy (`buildFieldTables` in
+   `src/model.js`). Because the opponents themselves stay blind, values computed this
+   way are optimistic. The clearest case: against players who all drew three, the model
+   often has you declaring low with nothing, since none of them will.
 9. **No mixing or deception.** A given finished hand always does the same thing. Nobody
    bluffs, stands pat on a weak hand, or declares against their hand.
 
@@ -88,9 +100,8 @@ you look at your cards, with the $1 ante already paid. Folding is worth $0.
 - **The bet after the declare.** Once declarations are revealed a player may find a side
   uncontested or hopeless, and the last round (and any side betting for one half) plays
   very differently. The model folds that round into the $6.
-- **Visible draws.** Everyone sees how many cards each player takes. A pat hand or a
-  one-card draw says a lot about strength and direction, and players who act later
-  can adjust their own draw and declare.
+- **Visible draws cut both ways.** Everyone sees how many cards each player takes, and
+  everyone adjusts their own draw and declare. The model lets only you do that.
 - **Position.** Acting later is an advantage in both the betting and the draw.
 - **Reading the declare.** With chips in the fist the declare is simultaneous, but
   players still guess from the draws and betting who is going which way, and steer
@@ -130,5 +141,5 @@ defined, because the best play depends on how the other players interact. CFR st
 produces strong strategies at those sizes in practice, but they are not optimal in the
 strict sense.
 
-Steps between here and there, cheapest first: condition opponents' hands on how many cards they drew; deal real hands to capture card
+Steps between here and there, cheapest first: let opponents react to each other's draws; deal real hands to capture card
 removal; then a two-player CFR solve with a fixed betting structure.
