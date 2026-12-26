@@ -1,0 +1,66 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Five-Card Draw High/Low: draw analyzer</title>
+<style>
+  :root { --ink:#1c1c1c; --muted:#6b6b6b; --line:#d9d6cf; --bg:#faf8f3; --felt:#1f5c43; --red:#b3261e; --pick:#ffe08a; }
+  * { box-sizing: border-box; }
+  body { margin:0; font:15px/1.45 system-ui, sans-serif; color:var(--ink); background:var(--bg); }
+  main { max-width:1400px; margin:0 auto; padding:20px 16px 60px; }
+  h1 { font-size:22px; margin:0 0 4px; }
+  p.sub { margin:0 0 16px; color:var(--muted); }
+  #deck { display:grid; grid-template-columns:repeat(13, minmax(0, 1fr)); gap:4px; max-width:620px; }
+  #deck button { font:600 14px system-ui; padding:7px 0; border:1px solid var(--line); border-radius:5px; background:#fff; cursor:pointer; }
+  #deck button.red { color:var(--red); }
+  #deck button.on { background:var(--pick); border-color:#c9a227; }
+  .bar { display:flex; gap:10px; align-items:center; flex-wrap:wrap; margin:14px 0; }
+  .bar button { font:inherit; padding:6px 12px; border:1px solid var(--line); border-radius:5px; background:#fff; cursor:pointer; }
+  #status { color:var(--muted); }
+  #pat { margin:10px 0; font-weight:600; }
+  .scroll { overflow-x:auto; }
+  table { border-collapse:collapse; width:100%; min-width:1150px; font-variant-numeric:tabular-nums; }
+  th, td { padding:5px 8px; text-align:right; border-bottom:1px solid var(--line); white-space:nowrap; }
+  th:first-child, td:first-child, th:nth-child(2), td:nth-child(2) { text-align:left; }
+  thead th { position:sticky; top:0; background:var(--bg); cursor:pointer; user-select:none; }
+  thead tr.group th { cursor:default; text-align:center; color:#fff; background:var(--felt); }
+  thead tr.group th.blank { background:var(--bg); }
+  td.lo-start, th.lo-start, td.hi-start, th.hi-start { border-left:2px solid var(--line); }
+  td.zero { color:#bbb; }
+  tr.best td { background:#e9f3ec; font-weight:600; }
+  td.decl { text-align:left; color:var(--muted); }
+  th.decl { text-align:left; }
+  select { font:inherit; padding:4px; }
+  .red { color:var(--red); }
+  footer { margin-top:24px; color:var(--muted); font-size:13px; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Five-Card Draw High/Low: draw analyzer</h1>
+  <p class="sub">Pick five cards. Every way to draw up to three cards is counted exactly. Best low is 6-4-3-2-A; straights and flushes count against a low.</p>
+  <div id="deck"></div>
+  <div class="bar">
+    <button id="random">Deal random hand</button>
+    <button id="clear">Clear</button>
+    <label>Players <select id="players"></select></label>
+    <label><input type="checkbox" id="all"> Show all 26 draws</label>
+    <span id="status"></span>
+  </div>
+  <div id="pat"></div>
+  <div class="scroll"><table id="results" hidden>
+    <thead>
+      <tr class="group"><th class="blank" colspan="5"></th><th colspan="9">Chance of finishing with this low or better</th><th colspan="6">Chance of finishing with this high or better</th></tr>
+      <tr id="cols"></tr>
+    </thead>
+    <tbody></tbody>
+  </table></div>
+  <footer>
+    <p>Draws are ranked by <b>pot share</b>: the average fraction of the pot the draw wins at showdown, against opponents who also draw and declare sensibly. A fair share is 1 divided by the number of players. Only the strongest distinct draws are shown unless you tick "Show all 26 draws".</p>
+    <p>The pot-share model ignores betting and folding, and treats opponents' hands as independent of yours. The low and high percentages are exact counts over the 47 unseen cards. Click a column heading to sort.</p>
+  </footer>
+</main>
+<script type="module" src="web/app.js"></script>
+</body>
+</html>

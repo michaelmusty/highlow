@@ -1,0 +1,12 @@
+{
+  "name": "highlow",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "node --test",
+    "hand": "node scripts/hand.js",
+    "enumerate": "node scripts/enumerate.js",
+    "solve": "node scripts/solve.js",
+    "serve": "python3 -m http.server 8000"
+  }
+}
