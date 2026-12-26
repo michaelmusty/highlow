@@ -19,8 +19,12 @@ Betting in the real game (only partly modelled, see below):
 - Three betting rounds: before the draw, after the draw, and after the declare.
 - Bets are $0.50 to $3 in 50-cent steps, with at most three raises, so a round costs a
   player at most $12.
-- If one side is locked up, the players contesting the other half can keep betting on
-  the side for that half.
+- Checking and check-raising are allowed.
+- The deal rotates. Players draw in turn and the dealer draws last, which is an advantage.
+- An unraised pot usually costs $1.50 to $2 to draw; the pot is raised before the draw
+  often enough that two or three players staying is common.
+- If one side is locked up after the declare, that player takes their half and can no
+  longer bet; the players contesting the other half keep betting on the side for it.
 
 ## Layout
 
@@ -30,6 +34,9 @@ Betting in the real game (only partly modelled, see below):
   for 2–7 players (about 45 minutes per betting model) and writes
   `data/<name>/population.bin`, `bydraw.bin` (the same population split by how many
   cards were drawn) and `model.json` for the app.
+- `src/game.js`, `scripts/simulate.js` — `npm run simulate -- full 4 400000 blind` deals
+  complete hands from one deck and plays them out, to check the solver against real
+  cards and to compare strategies seat by seat.
 - `scripts/hand.js` — `npm run hand -- "As 2d 3c 4h Ks" 4` ranks every draw option for one hand
   at a four-player table.
 - `scripts/enumerate.js` — `npm run enumerate` runs all 134,459 distinct starting hands

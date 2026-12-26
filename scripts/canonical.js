@@ -1,7 +1,7 @@
 // Distinct starting hands when suits are interchangeable.
 
 // All 24 suit permutations, as card -> card maps.
-function suitPerms() {
+export function suitPerms() {
   const out = [];
   const rec = (p, rest) => {
     if (!rest.length) return out.push(p);
