@@ -20,7 +20,7 @@ import {
 import { canonicalHands, decodeHand } from './canonical.js';
 
 const DEALS = 2598960;
-const TEMP = Number(process.env.TEMP || 0.3), STEP = Number(process.env.STEP || 0.15);
+const TEMP = Number(process.env.TEMP || 0.3), STEP = Number(process.env.STEP || 0.1);
 
 if (isMainThread) {
   const iterations = Number(process.argv[2] ?? 12);
@@ -151,7 +151,7 @@ if (isMainThread) {
   const ev = new Float64Array(M * S), acc = new Float64Array(S);
   const best = new Float64Array(S), bestM = new Uint8Array(S), q = new Float64Array(S);
   const prev = new Uint8Array(n * S);
-  const group = new Int32Array(S);
+  const group = new Int32Array(S), seatV = new Float64Array(N);
 
   const cand = new Uint32Array(n).fill(0xffffffff);
   parentPort.on('message', ({ shared, P, forced, temp, full }) => {
@@ -242,15 +242,23 @@ if (isMainThread) {
       const w = mult[i] / DEALS;
       q.fill(0);
       let bits = 0, any = false;
+      // The stay-or-fold choice is made on the hand's value averaged over seats, the same
+      // in every seat. Letting it differ by seat while everyone chooses at once turns it
+      // into a game of chicken, where one seat plays everything and the others give way.
+      let vAll = 0;
       for (let seat = 0; seat < N; seat++) {
         let v = -cost1;
         for (let s = 0; s < S; s++) v += P[seat * S + s] * best[s];
-        const ps = forced ? (forcedMasks[i] ? 1 : 0) : temp > 0 ? 1 / (1 + Math.exp(-v / temp)) : v > 0 ? 1 : 0;
-        if (v > 0) bits |= 1 << seat;
-        if (ps < 1e-9) continue;
+        seatV[seat] = v; vAll += v / N;
+      }
+      const ps = forced ? (forcedMasks[i] ? 1 : 0) : temp > 0 ? 1 / (1 + Math.exp(-vAll / temp)) : vAll > 0 ? 1 : 0;
+      if (vAll > 0) bits = (1 << N) - 1;
+      if (ps >= 1e-9) {
         any = true;
-        stay[seat] += w * ps; profit[seat] += w * ps * v;
-        for (let s = 0; s < S; s++) q[s] += ps * P[seat * S + s] / N;
+        for (let seat = 0; seat < N; seat++) {
+          stay[seat] += w * ps; profit[seat] += w * ps * seatV[seat];
+          for (let s = 0; s < S; s++) q[s] += ps * P[seat * S + s] / N;
+        }
       }
       stayBits[i] = bits;
       for (let s = 0; s < S; s++) {

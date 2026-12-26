@@ -301,7 +301,7 @@ export function situationChances(L, pStay, pDraw) {
     for (let i = 0; i < e; i++) {
       const next = new Map();
       for (const [c, p] of cur) {
-        const s = L.sitIndex.get(c * 8 + (e + m - 1 - i));
+        const s = L.sitIndex.get(c * 8 + (e + m - i)); // the rest of the earlier players, us, and the m after us
         for (let t = 0; t < 4; t++) {
           const q = p * pDraw[s * 4 + t];
           if (q > 0) next.set(c + UNIT[t], (next.get(c + UNIT[t]) || 0) + q);

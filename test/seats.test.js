@@ -81,3 +81,25 @@ test('before anything is learned about seats, values match the opponent-informat
     }
   }
 });
+
+test('a later seat predicts earlier draws from the situation the earlier player was in', () => {
+  const L = layout(3), S = L.sits.length;
+  // Draw chances that differ by situation.
+  const pDraw = new Float64Array(S * 4);
+  for (let s = 0; s < S; s++) {
+    const raw = [1 + s, 2, 3 + (s % 3), 1];
+    const tot = raw.reduce((a, b) => a + b, 0);
+    raw.forEach((x, d) => { pDraw[s * 4 + d] = x / tot; });
+  }
+  const pStay = [0.5, 0.6, 0.7];
+  const P = situationChances(L, pStay, pDraw);
+  // Dealer, first seat stayed and drew 2, second seat folded: the first seat had one player behind.
+  const first = sitOf(L, [0, 0, 0, 0], 1);
+  assert.ok(Math.abs(P[2 * S + sitOf(L, [0, 0, 1, 0], 0)]
+    - (0.5 * 0.4 * pDraw[first * 4 + 2] + 0.5 * 0.6 * pDraw[first * 4 + 2])) < 1e-12);
+  // Dealer, both stayed, first stood pat then second drew 1 (or the other way round).
+  const a = sitOf(L, [0, 0, 0, 0], 2);
+  const want = 0.5 * 0.6 * (pDraw[a * 4 + 0] * pDraw[sitOf(L, [1, 0, 0, 0], 1) * 4 + 1]
+    + pDraw[a * 4 + 1] * pDraw[sitOf(L, [0, 1, 0, 0], 1) * 4 + 0]);
+  assert.ok(Math.abs(P[2 * S + sitOf(L, [1, 1, 0, 0], 0)] - want) < 1e-12);
+});
