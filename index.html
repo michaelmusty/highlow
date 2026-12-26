@@ -18,7 +18,10 @@
   .bar { display:flex; gap:10px; align-items:center; flex-wrap:wrap; margin:14px 0; }
   .bar button { font:inherit; padding:6px 12px; border:1px solid var(--line); border-radius:5px; background:#fff; cursor:pointer; }
   #status { color:var(--muted); }
-  #pat { margin:10px 0; font-weight:600; }
+  #pat { margin:6px 0 10px; color:var(--muted); }
+  #verdict { margin:10px 0 0; font-weight:700; font-size:17px; }
+  #verdict.play { color:var(--felt); }
+  #verdict.fold { color:var(--red); }
   .scroll { overflow-x:auto; }
   table { border-collapse:collapse; width:100%; min-width:1150px; font-variant-numeric:tabular-nums; }
   th, td { padding:5px 8px; text-align:right; border-bottom:1px solid var(--line); white-space:nowrap; }
@@ -33,7 +36,9 @@
   th.decl { text-align:left; }
   select { font:inherit; padding:4px; }
   .red { color:var(--red); }
-  footer { margin-top:24px; color:var(--muted); font-size:13px; }
+  footer { margin-top:24px; color:var(--muted); font-size:13px; max-width:820px; }
+  footer summary { cursor:pointer; font-weight:600; }
+  footer li { margin:4px 0; }
 </style>
 </head>
 <body>
@@ -45,9 +50,11 @@
     <button id="random">Deal random hand</button>
     <button id="clear">Clear</button>
     <label>Players <select id="players"></select></label>
+    <label>Betting <select id="bets"><option value="full">Full bets: $3 to draw, $6 to show down</option><option value="small">Small bets: $1.50 to draw, $3 to show down</option><option value="none">No betting (baseline): pot share only</option></select></label>
     <label><input type="checkbox" id="all"> Show all 26 draws</label>
     <span id="status"></span>
   </div>
+  <div id="verdict"></div>
   <div id="pat"></div>
   <div class="scroll"><table id="results" hidden>
     <thead>
@@ -57,8 +64,19 @@
     <tbody></tbody>
   </table></div>
   <footer>
-    <p>Draws are ranked by <b>pot share</b>: the average fraction of the pot the draw wins at showdown, against opponents who also draw and declare sensibly. A fair share is 1 divided by the number of players. Only the strongest distinct draws are shown unless you tick "Show all 26 draws".</p>
-    <p>The pot-share model ignores betting and folding, and treats opponents' hands as independent of yours. The low and high percentages are exact counts over the 47 unseen cards. Click a column heading to sort.</p>
+    <p>Draws are ranked by <b>profit</b>: the average dollars won or lost from this point by playing the hand that way, with a $1 ante already in. Folding is worth $0. Only the strongest distinct draws are shown unless you tick "Show all 26 draws". The low and high percentages are exact counts over the 47 unseen cards. Click a column heading to sort.</p>
+    <details>
+      <summary>What the profit number assumes</summary>
+      <ul>
+        <li><b>Simplified betting.</b> Everyone antes $1. It costs a fixed price to draw, and a further fixed price after the draw to declare and show down. Those two prices stand in for the three real betting rounds. "Full bets" is a $3 bet called in each round, which keeps two or three players in, like a raised pot. "Small bets" is half that, like a pot nobody raised, and more players stay. There are no raises and no bluffs.</li>
+        <li><b>Folding.</b> You and your opponents fold before the draw if no draw is worth its price, and fold after the draw if the finished hand is not worth the showdown price. "After the draw" shows how often your finished hand goes high, low, both, or folds.</li>
+        <li><b>Pot split.</b> Half to the best high among high declarers, half to the best low among low declarers. An uncontested side goes to the other side's winner. Ties split. Both ways must win both outright or gets nothing.</li>
+        <li><b>Opponents.</b> They fold, draw and declare by the same profit rule you do. Their hands are treated as independent of your cards and of each other.</li>
+        <li><b>No information.</b> Nobody reacts to how many cards others drew, to position, or to who is still in.</li>
+      </ul>
+      <p><b>No betting (baseline)</b> removes the prices and the folding: every player draws and shows down, and draws are ranked by the share of the pot they win. Compare it with the betting models to see how much the cost of playing changes a hand.</p>
+      <p>Treat gaps of a few cents between two draws as a toss-up.</p>
+    </details>
   </footer>
 </main>
 <script type="module" src="web/app.js"></script>

@@ -1,0 +1,26 @@
+{
+  "ante": 1,
+  "cost1": 0,
+  "cost2": 0,
+  "note": "Baseline: no betting, nobody folds. Solved with 10 rounds of the pot-share solver (commit e483f7f).",
+  "players": {
+    "2": {
+      "foldPre": 0
+    },
+    "3": {
+      "foldPre": 0
+    },
+    "4": {
+      "foldPre": 0
+    },
+    "5": {
+      "foldPre": 0
+    },
+    "6": {
+      "foldPre": 0
+    },
+    "7": {
+      "foldPre": 0
+    }
+  }
+}

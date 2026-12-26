@@ -1,12 +1,12 @@
 // Find how "sensible" players draw and declare, for 2..7 players.
 //
-// For each table size we look for a self-consistent population: everyone picks the draw
-// (and then the declare) that maximises their own expected pot share against opponents
-// who do the same. Found by fictitious play: best-respond to the average of all previous
+// For each table size we look for a self-consistent population: everyone folds or pays
+// to draw, picks the draw, then folds or pays to show down, and declares, so as to maximise their own expected profit
+// against opponents who do the same. Found by fictitious play: best-respond to the average of all previous
 // best responses. See src/model.js for the simplifications.
 //
-// Usage: node scripts/solve.js [iterations=12] [players...=2..7]
-// Writes data/population.bin (used by the web app), data/strategy-N.bin, data/summary.json.
+// Usage: node scripts/solve.js [iterations=14] [cost1=3] [cost2=6] [name=full] [players...=2..7]
+// Writes data/<name>/population.bin and model.json (used by the web app), and strategy-N.bin.
 import { Worker, isMainThread, parentPort, workerData } from 'node:worker_threads';
 import os from 'node:os';
 import fs from 'node:fs';
@@ -21,8 +21,11 @@ import { canonicalHands, decodeHand } from './canonical.js';
 const DEALS = 2598960;
 
 if (isMainThread) {
-  const iterations = Number(process.argv[2] || 12);
-  const sizes = process.argv.slice(3).map(Number);
+  const iterations = Number(process.argv[2] || 14);
+  const cost1 = Number(process.argv[3] || 3);
+  const cost2 = Number(process.argv[4] || 6);
+  const out = `data/${process.argv[5] || 'full'}`;
+  const sizes = process.argv.slice(6).map(Number);
   if (!sizes.length) sizes.push(2, 3, 4, 5, 6, 7);
 
   const { codes, mult } = canonicalHands();
@@ -48,13 +51,16 @@ if (isMainThread) {
   const cdf = (c) => { const out = new Float64Array(NUM_CLASSES); let s = 0; c.forEach((x, i) => { out[i] = s; s += x; }); return out; };
   const cdfH = cdf(patH), cdfL = cdf(patL);
 
-  fs.mkdirSync('data', { recursive: true });
-  const summary = {};
+  fs.mkdirSync(out, { recursive: true });
+  const summary = { ante: 1, cost1, cost2, players: {} };
   const popOut = new Float32Array(6 * 2 * NUM_CLASSES);
-  if (fs.existsSync('data/population.bin')) {
-    popOut.set(new Float32Array(fs.readFileSync('data/population.bin').buffer.slice(0, popOut.byteLength)));
+  if (fs.existsSync(`${out}/population.bin`)) {
+    popOut.set(new Float32Array(fs.readFileSync(`${out}/population.bin`).buffer.slice(0, popOut.byteLength)));
   }
-  if (fs.existsSync('data/summary.json')) Object.assign(summary, JSON.parse(fs.readFileSync('data/summary.json')));
+  if (fs.existsSync(`${out}/model.json`)) {
+    const old = JSON.parse(fs.readFileSync(`${out}/model.json`));
+    if (old.cost1 === cost1 && old.cost2 === cost2) Object.assign(summary.players, old.players);
+  }
 
   for (const N of sizes) {
     const k = N - 1;
@@ -62,22 +68,27 @@ if (isMainThread) {
     pats.forEach((p, i) => {
       if (cdfH[p.hi] >= cdfL[p.lo]) cH[p.hi] += mult[i] / DEALS; else cL[p.lo] += mult[i] / DEALS;
     });
-    console.log(`\n${N} players`);
-    let last;
+    console.log(`\n${N} players, $${cost1} to draw, $${cost2} to show down`);
+    let last, foldPre = 0;
     for (let it = 1; it <= iterations + 1; it++) {
       const final = it > iterations;
       const t0 = Date.now();
-      const res = await ask({ cH, cL, k, final });
+      const res = await ask({ cH, cL, players: N, opts: { cost1, cost2, foldPre } });
       const sum = (f) => res.reduce((s, r) => s + f(r), 0);
       const ev = sum((r) => r.ev);
       const changed = sum((r) => r.changed);
       last = { res, ev };
-      console.log(`  ${final ? 'final' : 'iter ' + String(it).padStart(2)}: mean pot share ${(ev * 100).toFixed(2)}% (fair = ${(100 / N).toFixed(2)}%), draw changed for ${(changed * 100).toFixed(2)}% of deals, ${((Date.now() - t0) / 1000).toFixed(1)}s`);
+      const stay = sum((r) => r.stay);
+      last.stay = stay;
+      const show = sum((r) => r.declW[0] + r.declW[1] + r.declW[2]);
+      // Money is conserved, so average profit should come out near the $1 ante.
+      console.log(`  ${final ? 'final' : 'iter ' + String(it).padStart(2)}: draw ${(stay * 100).toFixed(1)}%, show down ${(show * 100).toFixed(1)}%, mean profit $${ev.toFixed(3)}, decision changed for ${(changed * 100).toFixed(2)}% of deals, ${((Date.now() - t0) / 1000).toFixed(1)}s`);
       if (final) break;
       // Fictitious play: average the best responses seen so far.
       const brH = new Float64Array(NUM_CLASSES), brL = new Float64Array(NUM_CLASSES);
       for (const r of res) for (let i = 0; i < NUM_CLASSES; i++) { brH[i] += r.brH[i]; brL[i] += r.brL[i]; }
-      const step = 1 / it;
+      const step = 2 / (it + 1); // weight recent rounds more, so the starting guess fades fast
+      foldPre += step * (1 - stay - foldPre);
       for (let i = 0; i < NUM_CLASSES; i++) {
         cH[i] += step * (brH[i] - cH[i]);
         cL[i] += step * (brL[i] - cL[i]);
@@ -89,17 +100,20 @@ if (isMainThread) {
     popOut.set(cH, off); popOut.set(cL, off + NUM_CLASSES);
     const best = new Uint8Array(codes.length);
     res.forEach((r, w) => slices[w].forEach((i, j) => { best[i] = r.best[j]; }));
-    fs.writeFileSync(`data/strategy-${N}.bin`, best);
+    fs.writeFileSync(`${out}/strategy-${N}.bin`, best);
     const agg = (name, len) => Array.from({ length: len }, (_, i) => +res.reduce((s, r) => s + r[name][i], 0).toFixed(5));
-    summary[N] = {
+    summary.players[N] = {
       iterations,
-      meanPotShare: +last.ev.toFixed(5),
-      drawShare: agg('drawW', 4), // chance a dealt hand draws 0, 1, 2, 3
-      declareShare: agg('declW', 3), // chance a final hand declares high, low, both
+      foldPre: +foldPre.toFixed(5), // opponents' chance of folding before the draw (model input)
+      stay: +last.stay.toFixed(5), // chance a dealt hand pays to draw
+      showdown: +(cH.reduce((x, y) => x + y, 0) + cL.reduce((x, y) => x + y, 0)).toFixed(5), // chance a dealt hand reaches showdown (average over rounds)
+      drawShare: agg('drawW', 4), // chance a dealt hand stays and draws 0, 1, 2, 3
+      declareShare: agg('declW', 4), // chance a dealt hand declares high, low, both, or folds after drawing
     };
-    console.log(`  draws 0/1/2/3: ${summary[N].drawShare.map((x) => (x * 100).toFixed(1) + '%').join(' ')}   declares high/low/both: ${summary[N].declareShare.map((x) => (x * 100).toFixed(1) + '%').join(' ')}`);
-    fs.writeFileSync('data/population.bin', Buffer.from(popOut.buffer));
-    fs.writeFileSync('data/summary.json', JSON.stringify(summary, null, 2) + '\n');
+    const P = summary.players[N];
+    console.log(`  draws 0/1/2/3: ${P.drawShare.map((x) => (x * 100).toFixed(1) + '%').join(' ')}   declares high/low/both/fold: ${P.declareShare.map((x) => (x * 100).toFixed(1) + '%').join(' ')}`);
+    fs.writeFileSync(`${out}/population.bin`, Buffer.from(popOut.buffer));
+    fs.writeFileSync(`${out}/model.json`, JSON.stringify(summary, null, 2) + '\n');
   }
   workers.forEach((w) => w.terminate());
 } else {
@@ -107,42 +121,47 @@ if (isMainThread) {
   const hands = codes.map(decodeHand);
   const deckKey = new Uint32Array(47), deckSuit = new Uint8Array(47);
   const prev = new Uint8Array(hands.length);
-  parentPort.on('message', ({ cH, cL, k }) => {
-    const T = buildTables(cH, cL, k);
+  parentPort.on('message', ({ cH, cL, players, opts }) => {
+    const T = buildTables(cH, cL, players, opts);
+    const cost = opts.cost1;
     const brH = new Float64Array(NUM_CLASSES), brL = new Float64Array(NUM_CLASSES);
     const best = new Uint8Array(hands.length);
-    const drawW = [0, 0, 0, 0], declW = [0, 0, 0];
-    let ev = 0, changed = 0;
+    const drawW = [0, 0, 0, 0], declW = [0, 0, 0, 0];
+    let ev = 0, changed = 0, stay = 0;
     for (let i = 0; i < hands.length; i++) {
       const hand = hands[i];
       let n = 0;
       for (let c = 0; c < 52; c++) {
         if (!hand.includes(c)) { deckKey[n] = CARD_KEY[c]; deckSuit[n] = CARD_SUIT[c]; n++; }
       }
-      let bestEv = -1, bestMask = 0, bKey = 0, bSuits = 0, bD = 0;
+      let bestEv = -Infinity, bestMask = 0, bKey = 0, bSuits = 0, bD = 0;
       for (const mask of KEEP_MASKS) {
         let key = 0, suits = 0, d = 5;
         for (let j = 0; j < 5; j++) {
           if (mask & (1 << j)) { key += CARD_KEY[hand[j]]; suits |= CARD_SUIT[hand[j]]; d--; }
         }
-        const v = sumDrawValues(key, suits, d, deckKey, deckSuit, 47, T) / DRAW_TOTALS[d];
+        const v = sumDrawValues(key, suits, d, deckKey, deckSuit, 47, T) / DRAW_TOTALS[d] - cost;
         if (v > bestEv + 1e-12) { bestEv = v; bestMask = mask; bKey = key; bSuits = suits; bD = d; }
       }
       const w = mult[i] / DEALS;
-      ev += w * bestEv;
+      if (bestEv <= 0) bestMask = 0; // fold
       if (bestMask !== prev[i]) changed += w;
       prev[i] = best[i] = bestMask;
+      if (!bestMask) continue;
+      ev += w * bestEv;
+      stay += w;
       drawW[bD] += w;
       // Add this hand's final-hand distribution to the best-response population.
       const wo = w / DRAW_TOTALS[bD];
       forEachDraw(bKey, bSuits, bD, deckKey, deckSuit, 47, (packed) => {
         const h = packed & 0xffff, l = packed >>> 16;
-        const v = handValue(packed, T);
-        if (v === T.vH[h]) { brH[h] += wo; declW[0] += wo; }
+        const v = handValue(packed, T) + T.cost2;
+        if (v <= T.cost2) declW[3] += wo; // folds after the draw
+        else if (v === T.vH[h]) { brH[h] += wo; declW[0] += wo; }
         else if (v === T.vL[l]) { brL[l] += wo; declW[1] += wo; }
         else { brH[h] += wo; brL[l] += wo; declW[2] += wo; }
       });
     }
-    parentPort.postMessage({ ev, changed, brH, brL, best, drawW, declW });
+    parentPort.postMessage({ ev, changed, stay, brH, brL, best, drawW, declW });
   });
 }
